@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>居宅介護支援 業務日報管理システム（スプレッドシート連動・A4帳票出力対応）</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* 印刷スタイル定義 */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+                color: #000000 !important;
+                font-size: 10pt;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .tab-content {
+                display: none !important;
+            }
+            #content-print {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+            }
+            .print-page {
+                border: none !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                page-break-after: always;
+            }
+            @page {
+                size: A4 portrait;
+                margin: 8mm 10mm;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- ヘッダーバー -->
+    <header class="bg-emerald-700 text-white shadow-md sticky top-0 z-50 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-emerald-800 p-2 rounded-lg text-emerald-200">
+                        <i class="fa-solid fa-clipboard-list text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold leading-tight">居宅介護支援 業務日報管理システム</h1>
+                        <p class="text-xs text-emerald-200">スプレッドシート完全双方向同期 & A4帳票出力パッケージ</p>
+                    </div>
+                </div>
+                <!-- 接続状態バッジ & アクション -->
+                <div class="flex items-center space-x-3 text-xs">
+                    <span id="syncBadge" class="inline-flex items-center px-2.5 py-1 rounded-full font-medium bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                        <span class="w-2 h-2 mr-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="syncBadgeText">未接続 (ローカル表示中)</span>
+                    </span>
+                    <button onclick="exportCSV()" class="bg-emerald-800 hover:bg-emerald-900 text-white px-3 py-1.5 rounded-md font-medium transition flex items-center space-x-1 border border-emerald-600">
+                        <i class="fa-solid fa-file-csv"></i>
+                        <span>CSV出力</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- スプレッドシート連動 コントロールパネル -->
+    <section class="bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm border-b border-amber-600 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="flex items-center space-x-2 shrink-0">
+                    <i class="fa-solid fa-link text-lg"></i>
+                    <span class="font-bold text-sm">Googleスプレッドシート連携URL:</span>
+                </div>
+                <div class="flex-1 flex items-center gap-2 max-w-3xl">
+                    <input type="text" id="gasUrlInput" 
+                        value="https://script.google.com/macros/s/AKfycbwmaHCKbR5ZoQO2UG9B-aE_4XQ06sDTtH8AlcHwSx2XAZql8mr8P2StVBTTqxbSo0Ix8Q/exec"
+                        placeholder="https://script.google.com/macros/s/.../exec" 
+                        class="w-full px-3 py-1.5 text-xs text-slate-800 rounded border border-amber-300 focus:outline-none focus:ring-2 focus:ring-white font-mono shadow-inner">
+                    <button onclick="connectAndSync()" class="bg-slate-900 hover:bg-black text-amber-300 font-bold px-4 py-1.5 rounded text-xs transition shrink-0 flex items-center space-x-1 shadow">
+                        <i class="fa-solid fa-bolt"></i>
+                        <span>接続・データを同期</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- メインコンテンツ領域 -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- タブナビゲーション -->
+        <div class="border-b border-slate-200 mb-6 bg-white rounded-t-xl p-2 shadow-sm flex flex-wrap gap-2 no-print" id="tab-navigation">
+            <button onclick="switchTab('input')" id="tab-input" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-lg transition flex items-center space-x-2 bg-emerald-600 text-white shadow-sm">
+                <i class="fa-solid fa-pen-to-square"></i>
+                <span>① 日報入力・過去一覧</span>
+            </button>
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center space-x-2">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span>② 管理ダッシュボード</span>
+            </button>
+            <button onclick="switchTab('monitoring')" id="tab-monitoring" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center space-x-2">
+                <i class="fa-solid fa-user-check"></i>
+                <span>③ モニタリング管理</span>
+            </button>
+            <button onclick="switchTab('master')" id="tab-master" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center space-x-2">
+                <i class="fa-solid fa-sliders"></i>
+                <span>④ マスタ設定</span>
+            </button>
+            <button onclick="switchTab('guide')" id="tab-guide" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center space-x-2">
+                <i class="fa-solid fa-book-open"></i>
+                <span>⑤ 構築・同期ガイド</span>
+            </button>
+            <button onclick="switchTab('print')" id="tab-print" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-lg text-slate-600 hover:bg-slate-100 transition flex items-center space-x-2 border border-emerald-500/30 bg-emerald-50">
+                <i class="fa-solid fa-print text-emerald-700"></i>
+                <span class="text-emerald-800 font-bold">⑥ 帳票出力 (A4 印刷/PDF)</span>
+            </button>
+        </div>
+
+        <!-- TAB 1: 日報入力・履歴一覧 -->
+        <div id="content-input" class="tab-content space-y-6">
+            
+            <!-- 日報入力フォーム -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 md:p-6">
+                <div class="flex items-center justify-between mb-4 border-b pb-3">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center space-x-2">
+                        <i class="fa-solid fa-circle-plus text-emerald-600"></i>
+                        <span>業務アクティビティの新規登録 / 編集</span>
+                    </h2>
+                    <span class="text-xs text-slate-500">※1行1アクティビティ形式で入力</span>
+                </div>
+
+                <form id="entryForm" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="editLogId" value="">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">日付 <span class="text-rose-500">*</span></label>
+                            <input type="date" id="inputDate" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">ケアマネ名 <span class="text-rose-500">*</span></label>
+                            <select id="inputCm" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">開始時刻 <span class="text-rose-500">*</span></label>
+                            <input type="time" id="inputStart" required onchange="calculateDuration()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">終了時刻 <span class="text-rose-500">*</span></label>
+                            <input type="time" id="inputEnd" required onchange="calculateDuration()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-12 gap-4 items-end">
+                        <div class="lg:col-span-2">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">所要時間 (自動)</label>
+                            <div class="relative">
+                                <input type="number" id="inputMinutes" readonly placeholder="0" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-md bg-emerald-50 text-emerald-800 font-bold focus:outline-none">
+                                <span class="absolute right-3 top-2 text-xs text-emerald-600 font-medium">分</span>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-4">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">業務区分 <span class="text-rose-500">*</span></label>
+                            <select id="inputCategory" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                            </select>
+                        </div>
+                        <div class="lg:col-span-4">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">対象（利用者様名など）</label>
+                            <input type="text" id="inputClient" placeholder="例: 山田 タロウ様 / 訪問間移動" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        </div>
+                        <div class="lg:col-span-2">
+                            <label class="flex items-center space-x-2 cursor-pointer p-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 transition">
+                                <input type="checkbox" id="inputMonitoring" class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                                <span class="text-xs font-bold text-slate-700">モニタリング完了</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">業務内容・メモ（簡潔に）</label>
+                        <input type="text" id="inputNote" placeholder="例: 定期状態訪問。バイタル安定、特記事項なし" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+
+                    <div class="flex justify-end items-center space-x-2 pt-2">
+                        <button type="button" id="cancelEditBtn" onclick="cancelEdit()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2.5 rounded-lg text-xs transition">
+                            キャンセル
+                        </button>
+                        <button type="submit" id="submitBtn" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-2.5 rounded-lg text-sm transition shadow flex items-center space-x-2">
+                            <i class="fa-solid fa-plus" id="submitBtnIcon"></i>
+                            <span id="submitBtnText">日報アクティビティを登録</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 履歴一覧テーブル -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="flex items-center space-x-2">
+                        <h3 class="font-bold text-slate-800 text-sm">日報データ一覧</h3>
+                        <span id="logCountBadge" class="bg-slate-200 text-slate-700 text-xs px-2 py-0.5 rounded-full font-bold">0件</span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="filterCm" onchange="renderLogTable()" class="px-2 py-1 text-xs border border-slate-300 rounded bg-white">
+                            <option value="">全ケアマネ表示</option>
+                        </select>
+                        <select id="filterCategory" onchange="renderLogTable()" class="px-2 py-1 text-xs border border-slate-300 rounded bg-white">
+                            <option value="">全業務区分表示</option>
+                        </select>
+                        <button onclick="syncToSpreadsheet()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded text-xs font-bold transition flex items-center space-x-1 shadow-sm">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            <span>スプレッドシートへ保存</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 border-b border-slate-200 font-semibold">
+                                <th class="p-3 w-24">日付</th>
+                                <th class="p-3 w-28">ケアマネ名</th>
+                                <th class="p-3 w-24">時間</th>
+                                <th class="p-3 w-16 text-right">所要時間</th>
+                                <th class="p-3 w-32">業務区分</th>
+                                <th class="p-3 w-36">対象</th>
+                                <th class="p-3 w-20 text-center">モニタリング</th>
+                                <th class="p-3">内容・メモ</th>
+                                <th class="p-3 w-20 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logTableBody" class="divide-y divide-slate-100">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- TAB 2: 管理ダッシュボード -->
+        <div id="content-dashboard" class="tab-content hidden space-y-6">
+            
+            <!-- 事業所全体サマリーカード -->
+            <div class="bg-gradient-to-r from-slate-800 to-emerald-900 rounded-xl text-white p-5 shadow-sm">
+                <h3 class="text-xs font-bold text-emerald-300 tracking-wider uppercase mb-3 flex items-center space-x-2">
+                    <i class="fa-solid fa-building flex-shrink-0"></i>
+                    <span>事業所全体 カレントステータス</span>
+                </h3>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-center">
+                    <div class="bg-white/10 rounded-lg p-2.5 backdrop-blur-sm border border-white/10">
+                        <span class="block text-[10px] text-slate-300 mb-0.5">総担当数</span>
+                        <span id="kpiTotalCaseload" class="text-xl font-extrabold text-white font-mono">0 名</span>
+                    </div>
+                    <div class="bg-white/10 rounded-lg p-2.5 backdrop-blur-sm border border-white/10">
+                        <span class="block text-[10px] text-emerald-300 mb-0.5">実稼働人数</span>
+                        <span id="kpiActiveCaseload" class="text-xl font-extrabold text-emerald-300 font-mono">0 名</span>
+                    </div>
+                    <div class="bg-white/10 rounded-lg p-2.5 backdrop-blur-sm border border-white/10">
+                        <span class="block text-[10px] text-amber-300 mb-0.5">入院・入所</span>
+                        <span id="kpiHospitalCaseload" class="text-xl font-extrabold text-amber-300 font-mono">0 名</span>
+                    </div>
+                    <div class="bg-white/10 rounded-lg p-2.5 backdrop-blur-sm border border-white/10">
+                        <span class="block text-[10px] text-slate-300 mb-0.5">総稼働時間</span>
+                        <span id="kpiTotalHours" class="text-xl font-extrabold text-white font-mono">0 時間</span>
+                    </div>
+                    <div class="bg-white/10 rounded-lg p-2.5 backdrop-blur-sm border border-white/10">
+                        <span class="block text-[10px] text-blue-300 mb-0.5">直接支援比率</span>
+                        <span id="kpiDirectRatio" class="text-xl font-extrabold text-blue-300 font-mono">0 %</span>
+                    </div>
+                    <div class="bg-white/10 rounded-lg p-2.5 backdrop-blur-sm border border-white/10">
+                        <span class="block text-[10px] text-emerald-300 mb-0.5">モニタ完了数</span>
+                        <span id="kpiMonitoringCount" class="text-xl font-extrabold text-emerald-300 font-mono">0 件</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <h3 class="font-bold text-slate-800 text-sm mb-4 flex items-center space-x-2">
+                        <i class="fa-solid fa-chart-bar text-emerald-600"></i>
+                        <span>業務区分別 総稼働時間</span>
+                    </h3>
+                    <div id="categoryChartContainer" class="space-y-3">
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <h3 class="font-bold text-slate-800 text-sm mb-4 flex items-center justify-between">
+                        <span class="flex items-center space-x-2">
+                            <i class="fa-solid fa-users text-blue-600"></i>
+                            <span>ケアマネジャー別 担当・モニタリング進捗</span>
+                        </span>
+                        <span class="text-[10px] text-slate-500 font-normal">※進捗率は実稼働人数基準</span>
+                    </h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 font-semibold text-slate-600">
+                                    <th class="p-2.5">ケアマネ名</th>
+                                    <th class="p-2.5 text-center">担当総数</th>
+                                    <th class="p-2.5 text-center">実稼働</th>
+                                    <th class="p-2.5 text-center">入院入所</th>
+                                    <th class="p-2.5 text-center">当月完了</th>
+                                    <th class="p-2.5 w-28">進捗度</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cmProgressTableBody" class="divide-y divide-slate-100">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- TAB 3: モニタリング管理（完了・対象者リスト） -->
+        <div id="content-monitoring" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4 mb-5">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-base flex items-center space-x-2">
+                            <i class="fa-solid fa-user-check text-emerald-600"></i>
+                            <span>ケアマネ別 モニタリング完了者・実施対象者管理</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">当月の日報データからモニタリング訪問が完了した利用者様の一覧を自動抽出・管理します。</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div>
+                            <input type="month" id="monitoringMonthInput" onchange="renderMonitoringTab()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 font-bold">
+                        </div>
+                        <div>
+                            <select id="monitoringCmSelect" onchange="renderMonitoringTab()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 font-bold bg-white">
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+                    <div class="bg-slate-50 border border-slate-200 p-3 rounded-lg">
+                        <span class="text-[10px] text-slate-500 font-semibold block">担当総数</span>
+                        <span id="monTotalCount" class="text-xl font-bold text-slate-800 font-mono">0 名</span>
+                    </div>
+                    <div class="bg-blue-50 border border-blue-200 p-3 rounded-lg">
+                        <span class="text-[10px] text-blue-700 font-semibold block">実稼働人数 (目標基準)</span>
+                        <span id="monActiveCount" class="text-xl font-bold text-blue-800 font-mono">0 名</span>
+                    </div>
+                    <div class="bg-slate-100 border border-slate-200 p-3 rounded-lg">
+                        <span class="text-[10px] text-slate-500 font-semibold block">入院・入所</span>
+                        <span id="monHospitalCount" class="text-xl font-bold text-slate-700 font-mono">0 名</span>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
+                        <span class="text-[10px] text-emerald-700 font-semibold block">当月完了件数</span>
+                        <span id="monDoneCount" class="text-xl font-bold text-emerald-800 font-mono">0 件</span>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg">
+                        <span class="text-[10px] text-amber-700 font-semibold block">未完了（残件数）</span>
+                        <span id="monRemainingCount" class="text-xl font-bold text-amber-800 font-mono">0 件</span>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 font-bold">
+                                <th class="p-3 w-12 text-center">No</th>
+                                <th class="p-3 w-28">訪問完了日</th>
+                                <th class="p-3 w-32">担当ケアマネ</th>
+                                <th class="p-3 w-40">対象利用者様名</th>
+                                <th class="p-3 w-24 text-center">ステータス</th>
+                                <th class="p-3">状態所感・特記事項メモ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monitoringTableBody" class="divide-y divide-slate-100">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: マスタ設定 -->
+        <div id="content-master" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- ケアマネジャーマスタ設定（編集可能） -->
+                <div class="lg:col-span-7 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-bold text-slate-800 text-sm flex items-center space-x-2">
+                            <i class="fa-solid fa-id-badge text-emerald-600"></i>
+                            <span>ケアマネジャーマスタ（担当数・実稼働数・入院入所設定）</span>
+                        </h3>
+                        <button onclick="saveMasterSettings()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded text-xs transition flex items-center space-x-1 shadow-sm">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>マスタ情報を保存</span>
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-4">各ケアマネジャーの担当案件内訳を設定してください。変更後は「マスタ情報を保存」を押すとスプレッドシートへ即座に反映されます。</p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 font-semibold text-slate-600">
+                                    <th class="p-2 w-12">ID</th>
+                                    <th class="p-2">ケアマネ名</th>
+                                    <th class="p-2 w-24 text-center">担当総数</th>
+                                    <th class="p-2 w-24 text-center">実稼働人数</th>
+                                    <th class="p-2 w-24 text-center">入院・入所</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cmMasterTableBody" class="divide-y divide-slate-100">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 業務区分マスタ -->
+                <div class="lg:col-span-5 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                    <h3 class="font-bold text-slate-800 text-sm mb-3 flex items-center space-x-2">
+                        <i class="fa-solid fa-list-check text-blue-600"></i>
+                        <span>業務区分マスタ一覧</span>
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-4">日報で選択できる業務の標準分類です。</p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 font-semibold text-slate-600">
+                                    <th class="p-2 w-12">コード</th>
+                                    <th class="p-2">業務区分名</th>
+                                    <th class="p-2 w-24 text-center">分類</th>
+                                </tr>
+                            </thead>
+                            <tbody id="categoryMasterTableBody" class="divide-y divide-slate-100">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: 構築ガイド -->
+        <div id="content-guide" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-4">
+                <h3 class="text-base font-bold text-slate-800 flex items-center space-x-2">
+                    <i class="fa-solid fa-circle-info text-emerald-600"></i>
+                    <span>Googleスプレッドシート連携・同期手順</span>
+                </h3>
+
+                <div class="space-y-3 text-xs text-slate-700 leading-relaxed">
+                    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-lg">
+                        <h4 class="font-bold text-emerald-900 mb-1">【手順1】Apps Scriptの最新デプロイ</h4>
+                        <ol class="list-decimal list-inside space-y-1 text-emerald-800">
+                            <li>お使いのスプレッドシートで「拡張機能 > Apps Script」を開きます。</li>
+                            <li>最新のGASスクリプトを貼り付けて保存（💾）します。</li>
+                            <li>「デプロイ > デプロイを管理 > 編集（鉛筆マーク） > 新バージョン」を選択。</li>
+                            <li>「アクセスできるユーザー: 全員」に設定して再デプロイします。</li>
+                        </ol>
+                    </div>
+
+                    <div class="bg-amber-50 border border-amber-200 p-4 rounded-lg">
+                        <h4 class="font-bold text-amber-900 mb-1">【手順2】Webアプリの連携URLを設定</h4>
+                        <p class="text-amber-800">発行された `https://script.google.com/macros/s/.../exec` のURLを画面上部の入力欄に貼り付け、「接続・データを同期」をクリックすると実データと即座に同期されます。</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 6: 帳票出力 (A4 1日1枚 & 4名一括) -->
+        <div id="content-print" class="tab-content hidden space-y-6">
+            
+            <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 no-print">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">対象日付</label>
+                        <input type="date" id="printDateInput" onchange="renderPrintReport()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">印刷モード</label>
+                        <select id="printModeSelect" onchange="togglePrintMode()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 font-bold bg-amber-50 text-amber-900">
+                            <option value="single">指定ケアマネ1名のみ印刷</option>
+                            <option value="all">全員分（4名分）一括印刷 (A4 1枚に凝縮)</option>
+                        </select>
+                    </div>
+                    <div id="singleCmContainer">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">ケアマネジャー</label>
+                        <select id="printCmSelect" onchange="renderPrintReport()" class="px-3 py-1.5 text-xs border border-slate-300 rounded-md focus:ring-2 focus:ring-emerald-500 font-medium bg-white">
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-2">
+                    <button onclick="window.print()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-5 py-2 rounded-lg text-xs transition shadow flex items-center space-x-1.5">
+                        <i class="fa-solid fa-print text-sm"></i>
+                        <span>🖨️ A4で印刷 / PDF保存</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 印刷コンテナ (単体 ＆ 全員分一括) -->
+            <div id="printPageContainer" class="flex flex-col items-center space-y-8">
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- 削除確認カスタムモーダル -->
+    <div id="deleteConfirmModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 opacity-0 pointer-events-none transition-opacity duration-200 no-print">
+        <div class="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 m-4 transform scale-95 transition-transform duration-200" id="deleteModalContent">
+            <div class="text-center">
+                <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4">
+                    <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                </div>
+                <h3 class="text-base font-bold text-slate-800 mb-1">日報データの削除確認</h3>
+                <p class="text-xs text-slate-600 mb-6">選択した日報アクティビティを削除してもよろしいですか？<br><span class="text-rose-500 font-semibold">※この操作は元に戻せません。</span></p>
+                <div class="flex items-center space-x-3">
+                    <button onclick="closeDeleteModal()" class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">
+                        キャンセル
+                    </button>
+                    <button onclick="executeDeleteLog()" class="flex-1 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition shadow">
+                        はい、削除します
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript スクリプト領域 -->
+    <script>
+        const MASTER_CATEGORIES = [
+            { code: "10", name: "モニタリング訪問", type: "直接業務", color: "#059669" },
+            { code: "11", name: "新規・アセスメント", type: "直接業務", color: "#0284c7" },
+            { code: "20", name: "サービス担当者会議", type: "直接業務", color: "#4f46e5" },
+            { code: "30", name: "ケアプラン作成", type: "間接業務", color: "#d97706" },
+            { code: "40", name: "給付管理業務", type: "間接業務", color: "#ca8a04" },
+            { code: "50", name: "相談・電話調整", type: "直接業務", color: "#2563eb" },
+            { code: "60", name: "移動", type: "移動時間", color: "#64748b" },
+            { code: "70", name: "一般事務・朝礼", type: "間接業務", color: "#94a3b8" },
+            { code: "80", name: "研修・地域ケア会議", type: "その他", color: "#7c3aed" }
+        ];
+
+        let MASTER_CARE_MANAGERS = [
+            { id: "cm_1", name: "佐藤 ケアマネ", totalCount: 35, activeCount: 32, hospitalCount: 3 },
+            { id: "cm_2", name: "鈴木 ケアマネ", totalCount: 38, activeCount: 34, hospitalCount: 4 },
+            { id: "cm_3", name: "高橋 ケアマネ", totalCount: 30, activeCount: 28, hospitalCount: 2 },
+            { id: "cm_4", name: "田中 ケアマネ", totalCount: 32, activeCount: 31, hospitalCount: 1 }
+        ];
+
+        let dailyLogs = [
+            {
+                id: 1,
+                date: new Date().toISOString().split('T')[0],
+                cm: "佐藤 ケアマネ",
+                start: "09:00",
+                end: "10:00",
+                minutes: 60,
+                category: "モニタリング訪問",
+                client: "山田 タロウ様",
+                monitoring: true,
+                note: "バイタル安定、状態変更なし"
+            },
+            {
+                id: 2,
+                date: new Date().toISOString().split('T')[0],
+                cm: "佐藤 ケアマネ",
+                start: "10:00",
+                end: "10:20",
+                minutes: 20,
+                category: "移動",
+                client: "訪問間移動",
+                monitoring: false,
+                note: ""
+            }
+        ];
+
+        let pendingDeleteId = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const today = new Date().toISOString().split('T')[0];
+            const currentMonth = today.substring(0, 7);
+
+            document.getElementById('inputDate').value = today;
+            document.getElementById('printDateInput').value = today;
+            document.getElementById('monitoringMonthInput').value = currentMonth;
+            document.getElementById('inputStart').value = "09:00";
+            document.getElementById('inputEnd').value = "10:00";
+            calculateDuration();
+
+            const savedUrl = localStorage.getItem('gas_sync_url');
+            if (savedUrl) {
+                document.getElementById('gasUrlInput').value = savedUrl;
+                fetchDataFromSpreadsheet(savedUrl);
+            } else {
+                connectAndSync();
+            }
+
+            renderSelectOptions();
+            renderMasterTables();
+            renderLogTable();
+            updateDashboard();
+            renderMonitoringTab();
+            renderPrintReport();
+        });
+
+        function switchTab(tabKey) {
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-emerald-600', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-600', 'hover:bg-slate-100');
+            });
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.add('hidden');
+            });
+
+            const activeBtn = document.getElementById(`tab-${tabKey}`);
+            const activeContent = document.getElementById(`content-${tabKey}`);
+
+            if (activeBtn && activeContent) {
+                activeBtn.classList.remove('text-slate-600', 'hover:bg-slate-100');
+                activeBtn.classList.add('bg-emerald-600', 'text-white', 'shadow-sm');
+                activeContent.classList.remove('hidden');
+            }
+
+            if (tabKey === 'dashboard') {
+                updateDashboard();
+            } else if (tabKey === 'monitoring') {
+                renderMonitoringTab();
+            } else if (tabKey === 'print') {
+                renderPrintReport();
+            } else if (tabKey === 'master') {
+                renderMasterTables();
+            }
+        }
+
+        function calculateDuration() {
+            const startVal = document.getElementById('inputStart').value;
+            const endVal = document.getElementById('inputEnd').value;
+            if (startVal && endVal) {
+                const mins = calculateMinutes(startVal, endVal);
+                document.getElementById('inputMinutes').value = mins > 0 ? mins : 0;
+            }
+        }
+
+        function calculateMinutes(startStr, endStr) {
+            if (!startStr || !endStr) return 0;
+            const sParts = String(startStr).split(':');
+            const eParts = String(endStr).split(':');
+            if (sParts.length < 2 || eParts.length < 2) return 0;
+
+            const sH = Number(sParts[0]) || 0;
+            const sM = Number(sParts[1]) || 0;
+            const eH = Number(eParts[0]) || 0;
+            const eM = Number(eParts[1]) || 0;
+
+            const startTotal = sH * 60 + sM;
+            const endTotal = eH * 60 + eM;
+            return endTotal - startTotal;
+        }
+
+        function normalizeTimeStr(timeInput) {
+            if (timeInput === null || timeInput === undefined) return '';
+            const timeStr = String(timeInput).trim();
+            if (!timeStr) return '';
+
+            if (timeStr.includes('Sat Dec') || timeStr.includes('GMT') || timeStr.includes('T')) {
+                const dateObj = new Date(timeStr);
+                if (!isNaN(dateObj.getTime())) {
+                    const h = String(dateObj.getHours()).padStart(2, '0');
+                    const m = String(dateObj.getMinutes()).padStart(2, '0');
+                    return `${h}:${m}`;
+                }
+            }
+            
+            const parts = timeStr.split(':');
+            if (parts.length >= 2) {
+                const h = String(parts[0]).padStart(2, '0');
+                const m = String(parts[1]).padStart(2, '0');
+                return `${h}:${m}`;
+            }
+            return timeStr;
+        }
+
+        function renderSelectOptions() {
+            const cmSelect = document.getElementById('inputCm');
+            const filterCmSelect = document.getElementById('filterCm');
+            const printCmSelect = document.getElementById('printCmSelect');
+            const monCmSelect = document.getElementById('monitoringCmSelect');
+            
+            const cmOptionsHtml = MASTER_CARE_MANAGERS.map(cm => `<option value="${cm.name}">${cm.name}</option>`).join('');
+
+            if (cmSelect) cmSelect.innerHTML = cmOptionsHtml;
+            if (filterCmSelect) filterCmSelect.innerHTML = '<option value="">全ケアマネ表示</option>' + cmOptionsHtml;
+            if (printCmSelect) printCmSelect.innerHTML = cmOptionsHtml;
+            if (monCmSelect) monCmSelect.innerHTML = cmOptionsHtml;
+
+            const catSelect = document.getElementById('inputCategory');
+            const filterCatSelect = document.getElementById('filterCategory');
+
+            if (catSelect && filterCatSelect) {
+                catSelect.innerHTML = MASTER_CATEGORIES.map(cat => `<option value="${cat.name}">${cat.name}</option>`).join('');
+                filterCatSelect.innerHTML = '<option value="">全業務区分表示</option>' + 
+                    MASTER_CATEGORIES.map(cat => `<option value="${cat.name}">${cat.name}</option>`).join('');
+            }
+        }
+
+        function renderMasterTables() {
+            const cmTable = document.getElementById('cmMasterTableBody');
+            if (cmTable) {
+                cmTable.innerHTML = MASTER_CARE_MANAGERS.map((cm, idx) => `
+                    <tr class="hover:bg-slate-50 border-b border-slate-100">
+                        <td class="p-2 font-mono text-slate-500">${cm.id || idx + 1}</td>
+                        <td class="p-2 font-bold text-slate-800">${cm.name}</td>
+                        <td class="p-2 text-center">
+                            <input type="number" value="${cm.totalCount || 35}" onchange="updateCmMasterVal('${cm.id}', 'totalCount', this.value)" class="w-16 px-2 py-1 text-xs border border-slate-300 rounded text-center font-mono font-bold">
+                        </td>
+                        <td class="p-2 text-center">
+                            <input type="number" value="${cm.activeCount || 30}" onchange="updateCmMasterVal('${cm.id}', 'activeCount', this.value)" class="w-16 px-2 py-1 text-xs border border-slate-300 rounded text-center font-mono font-bold text-blue-700">
+                        </td>
+                        <td class="p-2 text-center">
+                            <input type="number" value="${cm.hospitalCount || 0}" onchange="updateCmMasterVal('${cm.id}', 'hospitalCount', this.value)" class="w-16 px-2 py-1 text-xs border border-slate-300 rounded text-center font-mono font-bold text-amber-700">
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            const catTable = document.getElementById('categoryMasterTableBody');
+            if (catTable) {
+                catTable.innerHTML = MASTER_CATEGORIES.map(cat => `
+                    <tr class="hover:bg-slate-50 border-b border-slate-100">
+                        <td class="p-2 font-mono text-slate-500">${cat.code}</td>
+                        <td class="p-2 font-bold text-slate-800">${cat.name}</td>
+                        <td class="p-2 text-center">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${cat.type === '直接業務' ? 'bg-emerald-100 text-emerald-800' : cat.type === '移動時間' ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-800'}">
+                                ${cat.type}
+                            </span>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function updateCmMasterVal(cmId, key, val) {
+            const cm = MASTER_CARE_MANAGERS.find(c => String(c.id) === String(cmId));
+            if (cm) {
+                cm[key] = Number(val) || 0;
+                updateDashboard();
+                renderMonitoringTab();
+            }
+        }
+
+        function saveMasterSettings() {
+            syncToSpreadsheet();
+            showToast('マスタ情報を保存しました！');
+        }
+
+        function connectAndSync() {
+            const urlInput = document.getElementById('gasUrlInput');
+            if (!urlInput) return;
+            const url = urlInput.value.trim();
+            if (!url) {
+                showToast('API URLを入力してください', 'error');
+                return;
+            }
+            localStorage.setItem('gas_sync_url', url);
+            fetchDataFromSpreadsheet(url);
+        }
+
+        function fetchDataFromSpreadsheet(url) {
+            setSyncStatus('syncing', 'スプレッドシートと同期中...');
+
+            fetch(url)
+                .then(res => {
+                    if (!res.ok) throw new Error(`HTTPエラー (${res.status})`);
+                    return res.json();
+                })
+                .then(data => {
+                    if (data && (Array.isArray(data.logs) || Array.isArray(data.reports))) {
+                        const rawLogs = data.logs || data.reports || [];
+                        dailyLogs = rawLogs.map((item, index) => {
+                            let cleanDate = String(item.date || new Date().toISOString().split('T')[0]);
+                            if (cleanDate.includes('T')) cleanDate = cleanDate.split('T')[0];
+
+                            let cleanStart = normalizeTimeStr(item.start || item.startTime) || '09:00';
+                            let cleanEnd = normalizeTimeStr(item.end || item.endTime) || '10:00';
+
+                            let mins = item.minutes || item.duration;
+                            if ((mins === "" || mins === undefined || mins === null || isNaN(mins) || Number(mins) === 0) && cleanStart && cleanEnd) {
+                                mins = calculateMinutes(cleanStart, cleanEnd);
+                            }
+
+                            return {
+                                id: item.id || (index + 1),
+                                date: cleanDate,
+                                cm: String(item.cm || item.careManager || ''),
+                                start: cleanStart,
+                                end: cleanEnd,
+                                minutes: Number(mins) || 0,
+                                category: String(item.category || MASTER_CATEGORIES[0].name),
+                                client: String(item.client || item.clientName || ''),
+                                monitoring: !!(item.monitoring || item.isMonitoring),
+                                note: String(item.note || item.memo || '')
+                            };
+                        });
+
+                        const rawCms = data.cms || data.careManagers || [];
+                        if (Array.isArray(rawCms) && rawCms.length > 0) {
+                            MASTER_CARE_MANAGERS = rawCms.map((cm, idx) => ({
+                                id: cm.id || `cm_${idx + 1}`,
+                                name: String(cm.name || ''),
+                                totalCount: Number(cm.totalCount || cm.target || 35),
+                                activeCount: Number(cm.activeCount || 30),
+                                hospitalCount: Number(cm.hospitalCount || 0)
+                            }));
+                        }
+
+                        renderSelectOptions();
+                        renderMasterTables();
+                        renderLogTable();
+                        updateDashboard();
+                        renderMonitoringTab();
+                        renderPrintReport();
+                        setSyncStatus('connected', `連動中 (${dailyLogs.length}件取得完了)`);
+                        showToast(`スプレッドシートと同期しました (${dailyLogs.length}件)`);
+                    } else {
+                        throw new Error(data.message || '受信データの構造が不正です');
+                    }
+                })
+                .catch(err => {
+                    console.error('同期エラー:', err);
+                    setSyncStatus('error', '接続エラー (ローカル表示)');
+                    showToast(`同期エラー: ${err.message}`, 'error');
+                });
+        }
+
+        function syncToSpreadsheet() {
+            const urlInput = document.getElementById('gasUrlInput');
+            if (!urlInput) return;
+            const url = urlInput.value.trim();
+            if (!url) {
+                showToast('連携URLを設定してください', 'error');
+                return;
+            }
+
+            setSyncStatus('syncing', '保存中...');
+
+            fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify({
+                    action: 'syncAll',
+                    reports: dailyLogs,
+                    careManagers: MASTER_CARE_MANAGERS
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === "success") {
+                    setSyncStatus('connected', `連動中 (最終保存: ${new Date().toLocaleTimeString()})`);
+                    showToast('スプレッドシートへ全データを保存しました！');
+                } else {
+                    throw new Error(data.message || '保存失敗');
+                }
+            })
+            .catch(err => {
+                console.error('保存エラー:', err);
+                setSyncStatus('error', '保存エラー');
+                showToast(`保存エラー: ${err.message}`, 'error');
+            });
+        }
+
+        function renderLogTable() {
+            const tbody = document.getElementById('logTableBody');
+            if (!tbody) return;
+
+            const filterCm = document.getElementById('filterCm').value;
+            const filterCat = document.getElementById('filterCategory').value;
+
+            const filteredLogs = dailyLogs.filter(log => {
+                if (filterCm && log.cm !== filterCm) return false;
+                if (filterCat && log.category !== filterCat) return false;
+                return true;
+            });
+
+            document.getElementById('logCountBadge').textContent = `${filteredLogs.length}件`;
+
+            if (filteredLogs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400">表示できる日報データがありません。</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filteredLogs.map(log => `
+                <tr class="hover:bg-slate-50 transition border-b border-slate-100">
+                    <td class="p-3 font-mono">${log.date}</td>
+                    <td class="p-3 font-medium text-slate-800">${log.cm}</td>
+                    <td class="p-3 font-mono text-slate-600">${log.start} - ${log.end}</td>
+                    <td class="p-3 text-right font-bold text-emerald-700 font-mono">${log.minutes}分</td>
+                    <td class="p-3">
+                        <span class="inline-block px-2 py-0.5 text-xs rounded bg-slate-100 text-slate-700 font-medium">
+                            ${log.category}
+                        </span>
+                    </td>
+                    <td class="p-3">${log.client || '-'}</td>
+                    <td class="p-3 text-center">
+                        ${log.monitoring ? '<span class="text-emerald-600 font-bold"><i class="fa-solid fa-circle-check"></i> 完了</span>' : '<span class="text-slate-300">-</span>'}
+                    </td>
+                    <td class="p-3 text-slate-600 max-w-xs truncate" title="${log.note}">${log.note || '-'}</td>
+                    <td class="p-3 text-center">
+                        <div class="flex items-center justify-center space-x-2">
+                            <button onclick="editLog('${log.id}')" class="text-blue-600 hover:text-blue-800 transition p-1" title="編集">
+                                <i class="fa-solid fa-pen-to-square text-sm"></i>
+                            </button>
+                            <button onclick="deleteLog('${log.id}')" class="text-slate-400 hover:text-rose-600 transition p-1" title="削除">
+                                <i class="fa-solid fa-trash-can text-sm"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('editLogId').value;
+            const date = document.getElementById('inputDate').value;
+            const cm = document.getElementById('inputCm').value;
+            const start = document.getElementById('inputStart').value;
+            const end = document.getElementById('inputEnd').value;
+            const minutes = Number(document.getElementById('inputMinutes').value) || 0;
+            const category = document.getElementById('inputCategory').value;
+            const client = document.getElementById('inputClient').value;
+            const monitoring = document.getElementById('inputMonitoring').checked;
+            const note = document.getElementById('inputNote').value;
+
+            if (editId) {
+                const targetIndex = dailyLogs.findIndex(l => String(l.id) === String(editId));
+                if (targetIndex !== -1) {
+                    dailyLogs[targetIndex] = {
+                        ...dailyLogs[targetIndex],
+                        date, cm, start, end, minutes, category, client, monitoring, note
+                    };
+                    showToast('日報アクティビティを更新しました。');
+                }
+            } else {
+                const newLog = {
+                    id: Date.now(),
+                    date, cm, start, end, minutes, category, client, monitoring, note
+                };
+                dailyLogs.unshift(newLog);
+                showToast('日報アクティビティを追加しました。');
+            }
+
+            cancelEdit();
+            renderLogTable();
+            updateDashboard();
+            renderMonitoringTab();
+            renderPrintReport();
+            syncToSpreadsheet();
+        }
+
+        function editLog(id) {
+            const log = dailyLogs.find(l => String(l.id) === String(id));
+            if (!log) return;
+
+            document.getElementById('editLogId').value = log.id;
+            document.getElementById('inputDate').value = log.date;
+            document.getElementById('inputCm').value = log.cm;
+            document.getElementById('inputStart').value = log.start;
+            document.getElementById('inputEnd').value = log.end;
+            document.getElementById('inputMinutes').value = log.minutes;
+            document.getElementById('inputCategory').value = log.category;
+            document.getElementById('inputClient').value = log.client || '';
+            document.getElementById('inputMonitoring').checked = !!log.monitoring;
+            document.getElementById('inputNote').value = log.note || '';
+
+            document.getElementById('submitBtnText').textContent = '変更内容を更新';
+            document.getElementById('submitBtnIcon').className = 'fa-solid fa-floppy-disk';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+            document.getElementById('entryForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function cancelEdit() {
+            document.getElementById('editLogId').value = '';
+            document.getElementById('inputClient').value = '';
+            document.getElementById('inputNote').value = '';
+            document.getElementById('inputMonitoring').checked = false;
+
+            document.getElementById('submitBtnText').textContent = '日報アクティビティを登録';
+            document.getElementById('submitBtnIcon').className = 'fa-solid fa-plus';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+        }
+
+        function deleteLog(id) {
+            pendingDeleteId = id;
+            const modal = document.getElementById('deleteConfirmModal');
+            const content = document.getElementById('deleteModalContent');
+            if (modal && content) {
+                modal.classList.remove('opacity-0', 'pointer-events-none');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }
+        }
+
+        function closeDeleteModal() {
+            const modal = document.getElementById('deleteConfirmModal');
+            const content = document.getElementById('deleteModalContent');
+            if (modal && content) {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+                content.classList.remove('scale-100');
+                content.classList.add('scale-95');
+            }
+            pendingDeleteId = null;
+        }
+
+        function executeDeleteLog() {
+            if (pendingDeleteId === null) return;
+            
+            dailyLogs = dailyLogs.filter(log => String(log.id) !== String(pendingDeleteId));
+            closeDeleteModal();
+            renderLogTable();
+            updateDashboard();
+            renderMonitoringTab();
+            renderPrintReport();
+            showToast('データを削除しました。');
+            syncToSpreadsheet();
+        }
+
+        function updateDashboard() {
+            let totalMins = 0;
+            let directMins = 0;
+            let travelMins = 0;
+            let monitoringCount = 0;
+
+            let companyTotalCaseload = 0;
+            let companyActiveCaseload = 0;
+            let companyHospitalCaseload = 0;
+
+            MASTER_CARE_MANAGERS.forEach(cm => {
+                companyTotalCaseload += (Number(cm.totalCount) || 0);
+                companyActiveCaseload += (Number(cm.activeCount) || 0);
+                companyHospitalCaseload += (Number(cm.hospitalCount) || 0);
+            });
+
+            const catMins = {};
+            MASTER_CATEGORIES.forEach(c => catMins[c.name] = 0);
+
+            dailyLogs.forEach(log => {
+                const mins = Number(log.minutes) || 0;
+                totalMins += mins;
+
+                if (catMins[log.category] !== undefined) {
+                    catMins[log.category] += mins;
+                }
+
+                const catObj = MASTER_CATEGORIES.find(c => c.name === log.category);
+                if (catObj && catObj.type === "直接業務") directMins += mins;
+                if (log.category === "移動") travelMins += mins;
+                if (log.monitoring) monitoringCount++;
+            });
+
+            document.getElementById('kpiTotalCaseload').textContent = `${companyTotalCaseload} 名`;
+            document.getElementById('kpiActiveCaseload').textContent = `${companyActiveCaseload} 名`;
+            document.getElementById('kpiHospitalCaseload').textContent = `${companyHospitalCaseload} 名`;
+
+            document.getElementById('kpiTotalHours').textContent = `${(totalMins / 60).toFixed(1)} 時間`;
+            document.getElementById('kpiDirectRatio').textContent = totalMins > 0 ? `${Math.round((directMins / totalMins) * 100)} %` : '0 %';
+            document.getElementById('kpiMonitoringCount').textContent = `${monitoringCount} 件`;
+
+            const chartContainer = document.getElementById('categoryChartContainer');
+            if (chartContainer) {
+                const maxMins = Math.max(...Object.values(catMins), 1);
+
+                chartContainer.innerHTML = MASTER_CATEGORIES.map(cat => {
+                    const mins = catMins[cat.name] || 0;
+                    const pct = Math.round((mins / maxMins) * 100);
+                    const hours = (mins / 60).toFixed(1);
+
+                    return `
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1">
+                                <span class="text-slate-700">${cat.name}</span>
+                                <span class="text-slate-500 font-mono">${mins}分 (${hours}h)</span>
+                            </div>
+                            <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                                <div class="h-2.5 rounded-full transition-all duration-500" style="width: ${pct}%; background-color: ${cat.color};"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const cmProgressTableBody = document.getElementById('cmProgressTableBody');
+            if (cmProgressTableBody) {
+                cmProgressTableBody.innerHTML = MASTER_CARE_MANAGERS.map(cm => {
+                    const cmLogs = dailyLogs.filter(l => l.cm === cm.name);
+                    const doneCount = cmLogs.filter(l => l.monitoring).length;
+                    const targetActive = cm.activeCount || 30;
+                    const pct = Math.min(Math.round((doneCount / Math.max(targetActive, 1)) * 100), 100);
+
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="p-2.5 font-bold text-slate-800">${cm.name}</td>
+                            <td class="p-2.5 text-center font-mono text-slate-700">${cm.totalCount || 35}名</td>
+                            <td class="p-2.5 text-center font-mono font-bold text-blue-700">${cm.activeCount || 30}名</td>
+                            <td class="p-2.5 text-center font-mono text-amber-700">${cm.hospitalCount || 0}名</td>
+                            <td class="p-2.5 text-center font-bold text-emerald-600 font-mono">${doneCount}件</td>
+                            <td class="p-2.5">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                        <div class="bg-emerald-500 h-2 rounded-full" style="width: ${pct}%"></div>
+                                    </div>
+                                    <span class="text-xs font-mono font-bold text-slate-600 shrink-0">${pct}%</span>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        function renderMonitoringTab() {
+            const monthStr = document.getElementById('monitoringMonthInput').value;
+            const cmStr = document.getElementById('monitoringCmSelect').value;
+            const tbody = document.getElementById('monitoringTableBody');
+            if (!tbody) return;
+
+            const targetCmObj = MASTER_CARE_MANAGERS.find(c => c.name === cmStr) || { totalCount: 35, activeCount: 32, hospitalCount: 3 };
+            const totalCount = targetCmObj.totalCount || 35;
+            const activeCount = targetCmObj.activeCount || 32;
+            const hospitalCount = targetCmObj.hospitalCount || 3;
+
+            const filteredLogs = dailyLogs.filter(l => {
+                if (!l.monitoring) return false;
+                if (cmStr && l.cm !== cmStr) return false;
+                if (monthStr && !l.date.startsWith(monthStr)) return false;
+                return true;
+            });
+
+            const doneCount = filteredLogs.length;
+            const remaining = Math.max(activeCount - doneCount, 0);
+
+            document.getElementById('monTotalCount').textContent = `${totalCount} 名`;
+            document.getElementById('monActiveCount').textContent = `${activeCount} 名`;
+            document.getElementById('monHospitalCount').textContent = `${hospitalCount} 名`;
+            document.getElementById('monDoneCount').textContent = `${doneCount} 件`;
+            document.getElementById('monRemainingCount').textContent = `${remaining} 件`;
+
+            if (filteredLogs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">指定された年月・ケアマネジャーのモニタリング完了データがありません。</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filteredLogs.map((l, idx) => `
+                <tr class="hover:bg-slate-50 transition border-b border-slate-100">
+                    <td class="p-3 text-center font-mono text-slate-400">${idx + 1}</td>
+                    <td class="p-3 font-mono font-medium text-slate-800">${l.date}</td>
+                    <td class="p-3 font-bold text-slate-700">${l.cm}</td>
+                    <td class="p-3 font-bold text-emerald-800">${l.client || '名称未設定'}</td>
+                    <td class="p-3 text-center">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-800">
+                            <i class="fa-solid fa-check mr-1"></i>完了
+                        </span>
+                    </td>
+                    <td class="p-3 text-slate-600">${l.note || '-'}</td>
+                </tr>
+            `).join('');
+        }
+
+        function togglePrintMode() {
+            const mode = document.getElementById('printModeSelect').value;
+            const singleContainer = document.getElementById('singleCmContainer');
+            if (mode === 'all') {
+                singleContainer.classList.add('hidden');
+            } else {
+                singleContainer.classList.remove('hidden');
+            }
+            renderPrintReport();
+        }
+
+        function renderPrintReport() {
+            const mode = document.getElementById('printModeSelect').value;
+            const container = document.getElementById('printPageContainer');
+            const targetDate = document.getElementById('printDateInput').value;
+
+            if (!container) return;
+
+            if (mode === 'all') {
+                container.innerHTML = generateAllCmReportHtml(targetDate);
+            } else {
+                const targetCm = document.getElementById('printCmSelect').value;
+                container.innerHTML = generateSingleReportHtml(targetDate, targetCm);
+            }
+        }
+
+        function generateAllCmReportHtml(targetDate) {
+            const allDayLogs = dailyLogs.filter(l => l.date === targetDate);
+
+            let grandTotalMins = 0;
+            let grandDirectMins = 0;
+            let grandTravelMins = 0;
+            let grandMonitoringCount = 0;
+
+            allDayLogs.forEach(l => {
+                const mins = Number(l.minutes) || 0;
+                grandTotalMins += mins;
+                const catObj = MASTER_CATEGORIES.find(c => c.name === l.category);
+                if (catObj && catObj.type === "直接業務") grandDirectMins += mins;
+                if (l.category === "移動") grandTravelMins += mins;
+                if (l.monitoring) grandMonitoringCount++;
+            });
+
+            const cmBlocksHtml = MASTER_CARE_MANAGERS.map(cm => {
+                const cmLogs = allDayLogs.filter(l => l.cm === cm.name);
+                
+                let cmTotalMins = 0;
+                let cmMonitoringCount = 0;
+                cmLogs.forEach(l => {
+                    cmTotalMins += (Number(l.minutes) || 0);
+                    if (l.monitoring) cmMonitoringCount++;
+                });
+
+                const rowsHtml = cmLogs.length === 0 
+                    ? `<tr><td colspan="5" class="p-1 text-center text-slate-400 italic text-[10px]">本日の登録データなし</td></tr>`
+                    : cmLogs.map(l => `
+                        <tr class="border-b border-slate-200">
+                            <td class="p-1 border-r border-slate-300 font-mono text-center w-20 text-[10px]">${l.start} - ${l.end}</td>
+                            <td class="p-1 border-r border-slate-300 font-bold text-slate-800 w-28 text-[10px]">${l.category}</td>
+                            <td class="p-1 border-r border-slate-300 w-32 text-[10px]">${l.client || '-'}</td>
+                            <td class="p-1 border-r border-slate-300 text-center w-12 font-bold text-[10px]">${l.monitoring ? '〇' : '-'}</td>
+                            <td class="p-1 text-slate-700 text-[10px] truncate max-w-[200px]">${l.note || '-'}</td>
+                        </tr>
+                    `).join('');
+
+                return `
+                    <div class="mb-2 border border-slate-300 rounded p-1.5 bg-white">
+                        <div class="flex justify-between items-center bg-slate-100 px-2 py-0.5 rounded mb-1 border border-slate-200">
+                            <span class="font-bold text-xs text-slate-800">👤 ${cm.name}</span>
+                            <div class="text-[10px] font-mono space-x-3 text-slate-600">
+                                <span>合計: <strong class="text-slate-900">${(cmTotalMins / 60).toFixed(1)}h</strong> (${cmTotalMins}分)</span>
+                                <span>モニタリング: <strong class="text-emerald-700">${cmMonitoringCount}件</strong></span>
+                            </div>
+                        </div>
+                        <table class="w-full text-left border-collapse border border-slate-300 text-[10px]">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-600 border-b border-slate-300 font-bold">
+                                    <th class="p-1 border-r border-slate-300">時間帯</th>
+                                    <th class="p-1 border-r border-slate-300">業務区分</th>
+                                    <th class="p-1 border-r border-slate-300">対象</th>
+                                    <th class="p-1 border-r border-slate-300 text-center">モニタ</th>
+                                    <th class="p-1">業務内容・メモ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rowsHtml}
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            }).join('');
+
+            return `
+                <div class="print-page bg-white p-6 rounded-xl shadow-md border border-slate-200 w-full max-w-4xl text-slate-900">
+                    <div class="border-b-2 border-slate-800 pb-2 mb-3 flex justify-between items-start">
+                        <div>
+                            <h2 class="text-lg font-bold tracking-widest text-slate-900 mb-0.5">業務日報 一括集計表（全員分）</h2>
+                            <p class="text-[10px] text-slate-600">居宅介護支援事業所 きなり 日常業務記録票（全ケアマネジャー一括）</p>
+                        </div>
+                        <div class="flex items-center space-x-3">
+                            <div class="text-right text-xs">
+                                <p class="text-slate-500">対象日付: <span class="font-bold text-slate-900">${targetDate || '-'}</span></p>
+                                <p class="text-slate-500">対象人数: <span class="font-bold text-slate-900">${MASTER_CARE_MANAGERS.length}名</span></p>
+                            </div>
+                            <div class="flex border border-slate-400 text-[9px] text-center">
+                                <div class="w-11 border-r border-slate-400">
+                                    <div class="bg-slate-100 border-b border-slate-400 py-0.5 text-slate-600 font-semibold">管理者</div>
+                                    <div class="h-8"></div>
+                                </div>
+                                <div class="w-11">
+                                    <div class="bg-slate-100 border-b border-slate-400 py-0.5 text-slate-600 font-semibold">確認者</div>
+                                    <div class="h-8"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-2 mb-3 text-center text-xs">
+                        <div class="p-1.5 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[9px] text-slate-500">全社総稼働時間</span>
+                            <span class="text-xs font-bold text-slate-800">${(grandTotalMins / 60).toFixed(1)} 時間</span>
+                        </div>
+                        <div class="p-1.5 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[9px] text-slate-500">直接支援時間</span>
+                            <span class="text-xs font-bold text-emerald-700">${(grandDirectMins / 60).toFixed(1)} 時間</span>
+                        </div>
+                        <div class="p-1.5 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[9px] text-slate-500">移動時間合計</span>
+                            <span class="text-xs font-bold text-slate-700">${grandTravelMins} 分</span>
+                        </div>
+                        <div class="p-1.5 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[9px] text-slate-500">モニタリング総完了数</span>
+                            <span class="text-xs font-bold text-amber-600">${grandMonitoringCount} 件</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        ${cmBlocksHtml}
+                    </div>
+
+                    <div class="mt-3 pt-1 border-t border-slate-200 text-[9px] text-slate-400 flex justify-between items-center">
+                        <span>居宅介護支援 業務日報管理システム v2.5（全員分一括出力）</span>
+                        <span>A4 1枚収容レイアウト</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function generateSingleReportHtml(targetDate, targetCm) {
+            const targetLogs = dailyLogs.filter(l => l.date === targetDate && l.cm === targetCm);
+
+            let totalMins = 0;
+            let directMins = 0;
+            let travelMins = 0;
+            let monitoringCount = 0;
+
+            targetLogs.forEach(l => {
+                const mins = Number(l.minutes) || 0;
+                totalMins += mins;
+                const catObj = MASTER_CATEGORIES.find(c => c.name === l.category);
+                if (catObj && catObj.type === "直接業務") directMins += mins;
+                if (l.category === "移動") travelMins += mins;
+                if (l.monitoring) monitoringCount++;
+            });
+
+            const rowsHtml = targetLogs.length === 0 
+                ? `<tr><td colspan="6" class="p-6 text-center text-slate-400">指定された日付・ケアマネジャーのアクティビティデータがありません。</td></tr>`
+                : targetLogs.map(l => `
+                    <tr class="border-b border-slate-200">
+                        <td class="p-2 border-r border-slate-300 font-mono text-center">${l.start} - ${l.end}</td>
+                        <td class="p-2 border-r border-slate-300 font-mono text-right font-bold">${l.minutes}分</td>
+                        <td class="p-2 border-r border-slate-300 font-bold text-slate-800">${l.category}</td>
+                        <td class="p-2 border-r border-slate-300">${l.client || '-'}</td>
+                        <td class="p-2 border-r border-slate-300 text-center font-bold">${l.monitoring ? '〇 (完了)' : '-'}</td>
+                        <td class="p-2 text-slate-700">${l.note || '-'}</td>
+                    </tr>
+                `).join('');
+
+            return `
+                <div class="print-page bg-white p-8 rounded-xl shadow-md border border-slate-200 w-full max-w-4xl text-slate-900">
+                    <div class="border-b-2 border-slate-800 pb-3 mb-4 flex justify-between items-start">
+                        <div>
+                            <h2 class="text-xl font-bold tracking-widest text-slate-900 mb-0.5">業務日報（居宅介護支援）</h2>
+                            <p class="text-[10px] text-slate-600">居宅介護支援事業所 きなり 日常業務記録票</p>
+                        </div>
+                        <div class="flex items-center space-x-4">
+                            <div class="text-right text-xs">
+                                <p class="text-slate-500">作成日: <span class="font-bold text-slate-800">${targetDate || '-'}</span></p>
+                                <p class="text-slate-500">担当者: <span class="font-bold text-slate-800">${targetCm || '-'}</span></p>
+                            </div>
+                            <div class="flex border border-slate-400 text-[10px] text-center">
+                                <div class="w-12 border-r border-slate-400">
+                                    <div class="bg-slate-100 border-b border-slate-400 py-0.5 text-slate-600 font-semibold">管理者</div>
+                                    <div class="h-9"></div>
+                                </div>
+                                <div class="w-12">
+                                    <div class="bg-slate-100 border-b border-slate-400 py-0.5 text-slate-600 font-semibold">作成者</div>
+                                    <div class="h-9"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-2 mb-4 text-center text-xs">
+                        <div class="p-2 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[10px] text-slate-500">総稼働時間</span>
+                            <span class="text-xs font-bold text-slate-800">${(totalMins / 60).toFixed(1)} 時間</span>
+                        </div>
+                        <div class="p-2 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[10px] text-slate-500">直接支援時間</span>
+                            <span class="text-xs font-bold text-emerald-700">${(directMins / 60).toFixed(1)} 時間</span>
+                        </div>
+                        <div class="p-2 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[10px] text-slate-500">移動時間</span>
+                            <span class="text-xs font-bold text-slate-700">${travelMins} 分</span>
+                        </div>
+                        <div class="p-2 border border-slate-200 rounded bg-slate-50">
+                            <span class="block text-[10px] text-slate-500">モニタリング完了</span>
+                            <span class="text-xs font-bold text-amber-600">${monitoringCount} 件</span>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <h4 class="text-xs font-bold text-slate-700 mb-1.5">■ 業務アクティビティ明細スケジュール</h4>
+                        <table class="w-full text-left border-collapse text-xs border border-slate-300">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-bold">
+                                    <th class="p-1.5 border-r border-slate-300 w-24">時間帯</th>
+                                    <th class="p-1.5 border-r border-slate-300 w-16 text-right">所要時間</th>
+                                    <th class="p-1.5 border-r border-slate-300 w-32">業務区分</th>
+                                    <th class="p-1.5 border-r border-slate-300 w-36">対象（利用者等）</th>
+                                    <th class="p-1.5 border-r border-slate-300 w-20 text-center">モニタリング</th>
+                                    <th class="p-1.5">業務内容・特記事項メモ</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200">
+                                ${rowsHtml}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="border border-slate-300 rounded p-2.5">
+                        <h4 class="text-xs font-bold text-slate-700 mb-0.5">■ 本日の所感・業務引継ぎ特記事項</h4>
+                        <div class="min-h-[40px] text-xs text-slate-600 leading-relaxed">
+                            <p>・本日の担当案件訪問および書類作成業務を予定通り完了。</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-2 border-t border-slate-200 text-[10px] text-slate-400 flex justify-between items-center">
+                        <span>居宅介護支援 業務日報管理システム v2.5</span>
+                        <span>Page 1 of 1</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function setSyncStatus(type, message) {
+            const badge = document.getElementById('syncBadge');
+            if (!badge) return;
+
+            if (type === 'connected') {
+                badge.className = "inline-flex items-center px-2.5 py-1 rounded-full font-medium bg-emerald-500/20 text-emerald-100 border border-emerald-400/30";
+                badge.innerHTML = `<span class="w-2 h-2 mr-1.5 rounded-full bg-emerald-400"></span><span>${message}</span>`;
+            } else if (type === 'syncing') {
+                badge.className = "inline-flex items-center px-2.5 py-1 rounded-full font-medium bg-blue-500/20 text-blue-100 border border-blue-400/30";
+                badge.innerHTML = `<span class="w-2 h-2 mr-1.5 rounded-full bg-blue-400 animate-ping"></span><span>${message}</span>`;
+            } else {
+                badge.className = "inline-flex items-center px-2.5 py-1 rounded-full font-medium bg-amber-500/20 text-amber-200 border border-amber-400/30";
+                badge.innerHTML = `<span class="w-2 h-2 mr-1.5 rounded-full bg-amber-400"></span><span>${message}</span>`;
+            }
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.createElement('div');
+            toast.className = `fixed bottom-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg text-xs font-bold text-white transition-all transform translate-y-2 opacity-0 flex items-center space-x-2 ${type === 'error' ? 'bg-rose-600' : 'bg-slate-800'}`;
+            toast.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'} text-base"></i><span>${msg}</span>`;
+
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function exportCSV() {
+            const headers = ["日付", "ケアマネ名", "開始時刻", "終了時刻", "所要時間(分)", "業務区分", "対象", "モニタリング完了", "業務内容・メモ"];
+            const rows = dailyLogs.map(l => [
+                l.date, l.cm, l.start, l.end, l.minutes, l.category, l.client, l.monitoring ? "1" : "0", l.note
+            ]);
+
+            const csvContent = "\uFEFF" + [headers, ...rows].map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `居宅介護支援_業務日報_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>
